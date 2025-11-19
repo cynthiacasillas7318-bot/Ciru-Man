@@ -1,0 +1,1063 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ciru-Man: Técnica o Contaminación</title>
+    <!-- Carga de Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'quirurgico-azul': '#1E3A8A', // Azul Quirúrgico
+                        'quirurgico-verde': '#10B981', // Verde Campo
+                        'contaminante-rojo': '#EF4444', // Rojo (Sutura Sucia) (AHORA ES EL COLOR DE CIRU-MAN)
+                        'contaminante-azul': '#3B82F6', // Azul (Bulto Abierto)
+                        'contaminante-rosa': '#F472B6', // Rosa (Cabello al Aire)
+                        'contaminante-verde-oscuro': '#059669', // NUEVO: Verde Oscuro para el fantasma Rojo
+                        'antiseptico': '#8B5CF6', // Púrpura (Power-Up)
+                        'estéril': '#F9FAFB' // Blanco estéril
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #f0fdf4; }
+        #gameCanvas {
+            border: 4px solid #1E3A8A;
+            background-color: #1a1a1a;
+            touch-action: none; /* Previene el comportamiento predeterminado del navegador en pantallas táctiles */
+        }
+        .glow { box-shadow: 0 0 15px rgba(255, 255, 0, 0.7); }
+        .contaminante-vulnerable { background-color: #06B6D4 !important; }
+
+        /* Estilos para el HUD y modales */
+        .hud-item {
+            @apply p-2 rounded-lg text-sm md:text-base font-bold text-estéril bg-gray-800 shadow-xl;
+        }
+        .modal-content {
+            background: linear-gradient(135deg, #1E3A8A, #10B981);
+            border: 4px solid #F9FAFB;
+            box-shadow: 0 10px 20px rgba(0, 0, 0, 0.5);
+        }
+        .option-button {
+            @apply w-full p-3 my-2 rounded-xl text-left bg-quirurgico-azul hover:bg-quirurgico-verde transition duration-200 text-estéril;
+        }
+        #pauseButton {
+            @apply bg-yellow-500 hover:bg-yellow-600 text-gray-900 font-bold py-2 px-4 rounded-xl shadow-lg transition duration-200;
+        }
+        /* Responsive D-Pad para móviles */
+        #dpad-container {
+            display: grid;
+            grid-template-areas: ". up ." "left center right" ". down .";
+            gap: 5px;
+            max-width: 200px;
+            margin: 10px auto;
+        }
+        .dpad-btn {
+            @apply bg-quirurgico-azul text-estéril font-extrabold py-3 rounded-xl shadow-lg;
+            user-select: none;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body class="p-4 flex flex-col items-center min-h-screen">
+
+    <div class="max-w-4xl w-full">
+        <h1 class="text-4xl font-extrabold text-quirurgico-azul mb-4 text-center">
+            🔬 Ciru-Man: Técnica o Contaminación
+        </h1>
+
+        <!-- Controles y HUD -->
+        <div class="flex flex-wrap justify-between gap-2 mb-4">
+            <button id="pauseButton" onclick="togglePause()">PAUSA</button>
+            <div id="hud" class="flex flex-wrap justify-end gap-2">
+                <div class="hud-item">PUNTUACIÓN: <span id="scoreValue">0</span></div>
+                <div class="hud-item">VIDAS: <span id="livesValue">3</span></div>
+                <div class="hud-item">NIVEL: <span id="levelValue">1</span></div>
+                <div class="hud-item bg-antiseptico hidden" id="powerupTimer">BONUS: <span id="timerValue">0</span>s</div>
+            </div>
+        </div>
+
+        <!-- Mensajes del Juego -->
+        <div id="messageBox" class="text-center text-xl font-bold mb-4 h-8 text-contaminante-rojo"></div>
+
+        <!-- Canvas del Juego -->
+        <canvas id="gameCanvas" class="rounded-2xl mx-auto block"></canvas>
+
+        <!-- D-Pad para controles táctiles/móviles -->
+        <div id="dpad-container" class="lg:hidden mt-4">
+            <button class="dpad-btn" style="grid-area: up;" data-dir="UP">▲</button>
+            <button class="dpad-btn" style="grid-area: left;" data-dir="LEFT">◀</button>
+            <div style="grid-area: center;"></div>
+            <button class="dpad-btn" style="grid-area: right;" data-dir="RIGHT">▶</button>
+            <button class="dpad-btn" style="grid-area: down;" data-dir="DOWN">▼</button>
+        </div>
+    </div>
+    
+    <!-- Modal de Aviso (Antes de la Pregunta) -->
+    <div id="alertModal" class="fixed inset-0 bg-red-900 bg-opacity-70 flex items-center justify-center p-4 hidden z-50">
+        <div class="modal-content p-8 rounded-3xl w-full max-w-sm text-estéril border-contaminante-rojo text-center" style="background: #991b1b;">
+            <h2 class="text-2xl font-extrabold mb-2 text-yellow-300">¡ALERTA QUIRÚRGICA!</h2>
+            <p class="text-lg">PREPÁRATE PARA RESPONDER UNA PREGUNTA CLAVE.</p>
+        </div>
+    </div>
+
+    <!-- Modal de Pregunta (Manual de Técnicas) -->
+    <div id="questionModal" class="fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center p-4 hidden z-50">
+        <div class="modal-content p-6 rounded-3xl w-full max-w-lg text-estéril">
+            <h2 class="text-2xl font-bold mb-4 text-center">MANUAL DE TÉCNICAS</h2>
+            <p id="questionText" class="text-lg mb-4"></p>
+            <div id="optionsContainer">
+                <!-- Opciones se insertarán aquí -->
+            </div>
+            <p class="mt-4 text-sm text-yellow-300 text-center">¡Responde en 30 segundos para obtener una bonificación!</p>
+        </div>
+    </div>
+    
+    <!-- NUEVO MODAL: Pregunta de Bonificación (Al "comer" Contaminante) -->
+    <div id="bonusQuestionModal" class="fixed inset-0 bg-quirurgico-azul bg-opacity-90 flex items-center justify-center p-4 hidden z-50">
+        <div class="modal-content p-6 rounded-3xl w-full max-w-lg text-estéril border-yellow-400">
+            <h2 class="text-3xl font-extrabold mb-4 text-center text-yellow-400">¡BONIFICACIÓN! MÁXIMO ESTÉRIL</h2>
+            <p id="bonusQuestionIntro" class="text-lg mb-4 text-center"></p> <!-- Nuevo campo para la intro de la pregunta -->
+            <p id="bonusQuestionText" class="text-xl font-bold mb-4 text-center"></p> <!-- Este es el campo de la pregunta -->
+            <div id="bonusOptionsContainer">
+                <!-- Opciones se insertarán aquí -->
+            </div>
+            <p class="mt-4 text-sm text-red-300 text-center">Si fallas, pierdes los puntos extra.</p>
+        </div>
+    </div>
+
+    <!-- Modal de Fin de Juego -->
+    <div id="gameOverModal" class="fixed inset-0 bg-black bg-opacity-80 flex items-center justify-center p-4 hidden z-50">
+        <div class="modal-content p-8 rounded-3xl w-full max-w-lg text-estéril text-center">
+            <h2 id="gameOverTitle" class="text-3xl font-bold mb-4">JUEGO TERMINADO</h2>
+            <p id="finalScoreText" class="text-xl mb-6">Puntuación Final: <span id="finalScore">0</span></p>
+            <button onclick="window.location.reload()" class="bg-quirurgico-verde hover:bg-quirurgico-azul text-white font-bold py-3 px-6 rounded-xl transition duration-300 shadow-lg">
+                <span id="restartButtonText">Reiniciar Nivel 1</span>
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // =========================================================================
+        // 1. CONFIGURACIÓN INICIAL Y MAPA
+        // =========================================================================
+
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const TILE_SIZE = 30; // Tamaño de cada celda del mapa en píxeles
+        
+        let WIDTH = 0;
+        let HEIGHT = 0;
+        
+        // Colores y Constantes
+        const COLORS = {
+            WALL: '#10B981', // Paredes (Verde Campo)
+            PASSAGE: '#1a1a1a', // Pasillo
+            DOT: '#F9FAFB', // Puntos Estériles (Blanco Estéril)
+            POWER: '#8B5CF6', // Antiséptico (Púrpura)
+            QUESTION: '#FBBF24', // Manual de Técnicas (Amarillo)
+            PLAYER: '#EF4444', // Ciru-Man (ROJO)
+            VULNERABLE: '#06B6D4', // Contaminante Vulnerable (Cian)
+            
+            // Colores de Fantasmas ajustados para contraste
+            GHOST_SUTURA: '#059669', // Fantasma 1: Verde Oscuro
+            GHOST_BULTO: '#3B82F6', // Fantasma 2: Azul
+            GHOST_CABELLO: '#F472B6', // Fantasma 3: Rosa
+        };
+
+        // Estado del juego
+        let gameState = {
+            score: 0,
+            lives: 3,
+            level: 1,
+            isPaused: true,
+            isGameOver: false,
+            powerUpTime: 0,
+            doubleScoreTime: 0,
+            slowContaminantTime: 0,
+            currentQuestion: null,
+            answeredQuestions: []
+        };
+        
+        let keysPressed = {}; // Mantenido para evitar errores, pero no usado para detención inmediata
+        let alertTimeout = null; // Para controlar el cuadro de diálogo de alerta
+
+        // Estructura del Quirófano (Simplificado)
+        // NOTA: Los códigos 0, 2, y 3 ya no se usan en la matriz inicial, sino que se distribuyen.
+        // 1 = Pared, 4 = Pasillo (vacío), 5 = Contaminant Start, 6 = Ciru-Man Start
+        const MAP_LEVELS = [
+            // Nivel 1 
+            [
+                [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+                [1, 6, 4, 4, 4, 4, 4, 4, 1, 1, 4, 4, 4, 4, 4, 4, 4, 4, 4, 1], 
+                [1, 4, 1, 1, 1, 1, 1, 4, 1, 1, 4, 1, 1, 1, 1, 1, 1, 4, 1, 1],
+                [1, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 1], 
+                [1, 1, 1, 1, 1, 4, 1, 1, 4, 1, 1, 4, 1, 1, 4, 1, 1, 1, 4, 1],
+                [1, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 1], 
+                [1, 4, 1, 1, 1, 4, 1, 1, 1, 1, 1, 1, 1, 1, 4, 1, 1, 1, 4, 1],
+                [1, 4, 4, 4, 4, 4, 4, 4, 4, 5, 5, 5, 4, 4, 4, 4, 4, 4, 4, 1], 
+                [1, 1, 1, 1, 1, 4, 1, 1, 1, 1, 1, 1, 1, 1, 4, 1, 1, 1, 4, 1],
+                [1, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 1],
+                [1, 4, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 4, 1, 1],
+                [1, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 1],
+                [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+            ]
+        ];
+
+        let currentMap = [];
+        let modalOptionButtons = []; // Referencia global para botones del modal
+
+        // Función para distribuir ítems aleatoriamente
+        function distributeItems(map) {
+            let emptySpots = [];
+            const rows = map.length;
+            const cols = map[0].length;
+
+            for (let y = 0; y < rows; y++) {
+                for (let x = 0; x < cols; x++) {
+                    // Si el lugar es un pasaje vacío (código 4)
+                    if (map[y][x] === 4) {
+                        emptySpots.push({ x, y });
+                    }
+                }
+            }
+            
+            // Cantidades a distribuir
+            const NUM_QUESTIONS = 5; // Total de Manuales de Técnicas
+            const NUM_POWER_PELLETS = 4; // Total de Antisépticos
+            const NUM_TOTAL_DOTS = Math.floor(emptySpots.length * 0.85); // 85% de los espacios restantes son Puntos Estériles
+            
+            // 1. Colocar Manuales de Técnicas (código 3)
+            for (let i = 0; i < NUM_QUESTIONS; i++) {
+                if (emptySpots.length === 0) break;
+                const index = Math.floor(Math.random() * emptySpots.length);
+                const spot = emptySpots.splice(index, 1)[0];
+                map[spot.y][spot.x] = 3;
+            }
+
+            // 2. Colocar Antisépticos (Power Pellets, código 2)
+            for (let i = 0; i < NUM_POWER_PELLETS; i++) {
+                if (emptySpots.length === 0) break;
+                const index = Math.floor(Math.random() * emptySpots.length);
+                const spot = emptySpots.splice(index, 1)[0];
+                map[spot.y][spot.x] = 2;
+            }
+            
+            // 3. Colocar Puntos Estériles (Dots, código 0) en el resto de espacios
+            for (let i = 0; i < NUM_TOTAL_DOTS && emptySpots.length > 0; i++) {
+                const index = Math.floor(Math.random() * emptySpots.length);
+                const spot = emptySpots.splice(index, 1)[0];
+                map[spot.y][spot.x] = 0;
+            }
+        }
+        // =========================================================================
+        // 2. ENTIDADES (Ciru-Man y Contaminantes)
+        // =========================================================================
+
+        class Entity {
+            constructor(startX, startY, color, speed) {
+                this.gridX = startX;
+                this.gridY = startY;
+                this.pixelX = startX * TILE_SIZE + TILE_SIZE / 2;
+                this.pixelY = startY * TILE_SIZE + TILE_SIZE / 2;
+                this.color = color;
+                this.speed = speed;
+                this.direction = 'STOP'; // 'UP', 'DOWN', 'LEFT', 'RIGHT', 'STOP'
+                this.nextDirection = 'STOP';
+            }
+
+            draw(ctx) {
+                ctx.fillStyle = this.color;
+                ctx.beginPath();
+                ctx.arc(this.pixelX, this.pixelY, TILE_SIZE / 2 - 2, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // Mueve la entidad en la dirección actual si no hay colisión
+            move() {
+                if (gameState.isPaused) return;
+                
+                // Intenta cambiar de dirección si es posible
+                const canChangeDir = this.nextDirection !== 'STOP' && this._canMove(this.nextDirection);
+                if (canChangeDir) {
+                    // Si puede cambiar, primero alinea el píxel a la cuadrícula actual
+                    this._alignToGrid();
+                    this.direction = this.nextDirection;
+                    this.nextDirection = 'STOP';
+                }
+
+                if (this.direction === 'STOP' || !this._canMove(this.direction)) {
+                    // Si choca o no se mueve, ajusta la posición para evitar quedarse atascado fuera del centro
+                    this._alignToGrid(); 
+                    return;
+                }
+
+                let dx = 0;
+                let dy = 0;
+                switch (this.direction) {
+                    case 'UP': dy = -this.speed; break;
+                    case 'DOWN': dy = this.speed; break;
+                    case 'LEFT': dx = -this.speed; break;
+                    case 'RIGHT': dx = this.speed; break;
+                }
+
+                this.pixelX += dx;
+                this.pixelY += dy;
+
+                // Actualizar posición de cuadrícula
+                this.gridX = Math.floor(this.pixelX / TILE_SIZE);
+                this.gridY = Math.floor(this.pixelY / TILE_SIZE);
+            }
+
+            // Alinea el centro del píxel a la cuadrícula
+            _alignToGrid() {
+                this.pixelX = this.gridX * TILE_SIZE + TILE_SIZE / 2;
+                this.pixelY = this.gridY * TILE_SIZE + TILE_SIZE / 2;
+            }
+
+            _canMove(dir) {
+                let targetX = this.gridX;
+                let targetY = this.gridY;
+                
+                // Las entidades solo pueden cambiar de dirección en el centro de una baldosa
+                // La tolerancia es crucial para permitir giros.
+                const centerTolerance = TILE_SIZE / 3; 
+                const isCenteredX = Math.abs((this.pixelX % TILE_SIZE) - TILE_SIZE / 2) < centerTolerance;
+                const isCenteredY = Math.abs((this.pixelY % TILE_SIZE) - TILE_SIZE / 2) < centerTolerance;
+
+                // Restricciones de centrado para giros (solo si no es el movimiento inicial)
+                if (dir !== this.direction && this.direction !== 'STOP') {
+                    // Si se intenta mover verticalmente, debe estar centrado horizontalmente (X)
+                    if ((dir === 'UP' || dir === 'DOWN') && !isCenteredX) return false;
+                    // Si se intenta mover horizontalmente, debe estar centrado verticalmente (Y)
+                    if ((dir === 'LEFT' || dir === 'RIGHT') && !isCenteredY) return false;
+                }
+                
+                // Calcular la celda de destino para la colisión con pared
+                switch (dir) {
+                    case 'UP': targetY--; break;
+                    case 'DOWN': targetY++; break;
+                    case 'LEFT': targetX--; break;
+                    case 'RIGHT': targetX++; break;
+                }
+                
+                // Comprueba si el objetivo es una pared
+                if (currentMap[targetY] && currentMap[targetY][targetX] === 1) {
+                    return false;
+                }
+                return true;
+            }
+        }
+
+        class CiruMan extends Entity {
+            constructor(startX, startY) {
+                // VELOCIDAD DEL JUGADOR: 1.4
+                super(startX, startY, COLORS.PLAYER, 1.4); 
+                this.isShielded = false; // Bonificación Escudo
+            }
+        }
+
+        class Contaminante extends Entity {
+            constructor(startX, startY, color, name) {
+                // VELOCIDAD DEL FANTASMA: 0.8 (20% más lento que 1.0)
+                super(startX, startY, color, 0.8); 
+                this.name = name;
+                this.initialX = startX;
+                this.initialY = startY;
+                this.isVulnerable = false;
+            }
+
+            draw(ctx) {
+                ctx.fillStyle = this.isVulnerable ? COLORS.VULNERABLE : this.color;
+                ctx.beginPath();
+                // Dibujar con forma de fantasma simple (círculo con base cuadrada)
+                ctx.fillRect(this.pixelX - TILE_SIZE / 2 + 2, this.pixelY, TILE_SIZE - 4, TILE_SIZE / 2 - 2);
+                ctx.arc(this.pixelX, this.pixelY, TILE_SIZE / 2 - 2, 0, Math.PI, true);
+                ctx.fill();
+            }
+
+            // IA simple: movimiento aleatorio con tendencia a seguir a Ciru-Man
+            move() {
+                if (gameState.isPaused) return;
+                
+                // Aplicar ralentización
+                const speedFactor = (gameState.slowContaminantTime > 0 || this.isVulnerable) ? 0.5 : 1;
+                this.speed = 0.8 * speedFactor; // Base speed is 0.8 
+
+                // Lógica de IA (mejorada para que se dispersen)
+                const targetX = ciruMan.gridX;
+                const targetY = ciruMan.gridY;
+                const probability = this.isVulnerable ? 0.2 : 0.8; // Perseguir menos si es vulnerable
+
+                // Solo recalcula la dirección en el centro de la celda
+                const centerTolerance = TILE_SIZE / 3; // Tolerancia más amplia
+                const isCenteredX = Math.abs((this.pixelX % TILE_SIZE) - TILE_SIZE / 2) < centerTolerance;
+                const isCenteredY = Math.abs((this.pixelY % TILE_SIZE) - TILE_SIZE / 2) < centerTolerance;
+                
+                // Solo toma decisiones en las intersecciones (al estar centrado)
+                if (isCenteredX && isCenteredY) {
+                    let bestDir = 'STOP';
+
+                    // Lógica de decisión
+                    if (Math.random() < probability) {
+                        // Tendencia a perseguir (o huir si es vulnerable)
+                        const deltaX = targetX - this.gridX;
+                        const deltaY = targetY - this.gridY;
+                        
+                        // Direcciones posibles ordenadas por prioridad de persecución/huida
+                        let priorityDirs = [];
+                        
+                        // Determine las dos direcciones más prometedoras (mayor delta)
+                        if (Math.abs(deltaX) > Math.abs(deltaY)) {
+                            priorityDirs.push(deltaX > 0 ? 'RIGHT' : 'LEFT');
+                            priorityDirs.push(deltaY > 0 ? 'DOWN' : 'UP');
+                        } else {
+                            priorityDirs.push(deltaY > 0 ? 'DOWN' : 'UP');
+                            priorityDirs.push(deltaX > 0 ? 'RIGHT' : 'LEFT');
+                        }
+                        
+                        // Si vulnerable, invertir el orden de prioridad para huir
+                        if (this.isVulnerable) priorityDirs.reverse();
+                        
+                        // Intentar la dirección de mayor prioridad
+                        for (let dir of priorityDirs) {
+                            // Si la dirección es la misma que la actual O es una dirección que ya funciona, mantenla o úsala.
+                            if (this._canMove(dir)) {
+                                bestDir = dir;
+                                break;
+                            }
+                        }
+                        
+                    } else {
+                        // Movimiento semi-aleatorio para evitar agruparse
+                        const dirs = ['UP', 'DOWN', 'LEFT', 'RIGHT'];
+                        // Asegurar que la dirección aleatoria sea transitable
+                        bestDir = dirs.find(dir => this._canMove(dir)) || 'STOP';
+                    }
+
+                    if (this._canMove(bestDir)) {
+                        this.direction = bestDir;
+                    } 
+                }
+                
+                super.move();
+            }
+
+            resetPosition() {
+                this.gridX = this.initialX;
+                this.gridY = this.initialY;
+                this.pixelX = this.initialX * TILE_SIZE + TILE_SIZE / 2;
+                this.pixelY = this.initialY * TILE_SIZE + TILE_SIZE / 2;
+                this.direction = 'STOP';
+                this.nextDirection = 'STOP';
+                this.isVulnerable = false;
+                this.speed = 0.8; // Base speed is 0.8
+            }
+        }
+
+        let ciruMan;
+        let contaminants = [];
+        let globalBonusQuestion = null; // Almacena la pregunta de bonus actual
+
+        // =========================================================================
+        // 3. DATOS DE PREGUNTAS (Adaptadas a opción múltiple)
+        // =========================================================================
+        
+        const QUESTIONS = [
+            // --- MANUAL DE TÉCNICAS (10 Preguntas) ---
+            
+            // Nivel 1: Asepsia y Áreas (5 Qs)
+            { id: 1, text: "¿Cuál es el objetivo principal de la **asepsia** en el campo quirúrgico?", options: ["A) Reducir el tiempo operatorio.", "B) Eliminar microorganismos del ambiente. [R]", "C) Aplicar químicos sobre tejidos vivos.", "D) Mejorar la visibilidad."], answer: 'B', level: 1 },
+            { id: 4, text: "¿Cuál es la **zona del quirófano** donde se requiere uniforme completo (gorro, cubrebocas)?", options: ["A) Área de Recuperación.", "B) Área Negra.", "C) Área de Admisión.", "D) Área Blanca (Estéril). [R]"], answer: 'D', level: 1 },
+            { id: 2, text: "¿Qué representa la **Zona Gris** del quirófano?", options: ["A) Zona de descanso.", "B) Zona semirestrictiva (Lavado quirúrgico). [R]", "C) Almacén de material estéril.", "D) Área de recuperación post-anestésica."], answer: 'B', level: 1 },
+            { id: 3, text: "¿Qué sustancia química se utiliza para la **antisepsia de la piel** del paciente?", options: ["A) Alcohol etílico.", "B) Suero fisiológico.", "C) Yodopovidona o Clorhexidina. [R]", "D) Agua destilada."], answer: 'C', level: 1 },
+            { id: 5, text: "¿Qué norma rige el **comportamiento** de no cruzar los brazos sobre el campo estéril?", options: ["A) Protocolo de Asepsia Personal.", "B) Protocolo de Mantenimiento de Material.", "C) Mantener la esterilidad del campo. [R]", "D) Ergonomía quirúrgica."], answer: 'C', level: 1 }, // ID 5
+
+            // Nivel 2: Bulto y Vestido (5 Qs)
+            { id: 7, text: "Al abrir un **bulto quirúrgico**, ¿quién toca la solapa que da hacia el cuerpo de quien lo abre?", options: ["A) El cirujano principal.", "B) La enfermera circulante.", "C) Nadie; es la última solapa que se toca. [R]", "D) El instrumentista."], answer: 'C', level: 2 },
+            { id: 9, text: "¿Cuál es el primer paso al realizar el **lavado quirúrgico** de manos?", options: ["A) Aplicar el cepillo con jabón.", "B) Retirar joyería y mojar manos y antebrazos. [R]", "C) Cepillar las uñas de ambas manos.", "D) Ponerse el gorro y cubrebocas."], answer: 'B', level: 2 },
+            { id: 8, text: "Al vestirse, ¿qué parte de la **bata estéril** se considera contaminada?", options: ["A) La parte frontal sobre el pecho.", "B) La espalda y debajo del nivel de la cintura. [R]", "C) Las mangas por encima del codo.", "D) La cintura, si tiene cinturón."], answer: 'B', level: 2 },
+            { id: 11, text: "¿Qué se debe hacer inmediatamente si se **perfora un guante** estéril?", options: ["A) Ignorarlo si la herida es pequeña.", "B) Lavar el guante con antiséptico.", "C) Cambiar guantes y, posiblemente, la bata. [R]", "D) Cubrirlo con cinta estéril."], answer: 'C', level: 2 },
+            { id: 13, text: "¿Qué tipo de pinza se utiliza comúnmente para **suturar tejidos profundos**?", options: ["A) Pinza de Kocher.", "B) Portaagujas. [R]", "C) Pinza de Allis.", "D) Separador de Farabeuf."], answer: 'B', level: 2 }, // ID 13
+
+            // --- PREGUNTAS DE BONIFICACIÓN (10 Preguntas) ---
+            
+            // Nivel 100: Suturas y Procedimientos (10 Qs)
+            { id: 10, text: "¿Cuál es el **patrón de sutura continuo** ideal para cierres herméticos (como en intestino)?", options: ["A) Puntos simples separados.", "B) Patrón de Sarnoff.", "C) Sutura continua simple. [R]", "D) Sutura en ocho."], answer: 'C', level: 100 }, 
+            { id: 12, text: "¿Qué característica distingue a un **nudo de cirujano** de un nudo simple?", options: ["A) Se da un lazo simple y luego uno doble.", "B) El primer lazo se da doble, para mayor fricción. [R]", "C) Se utiliza solo en suturas absorbibles.", "D) Se realiza siempre con una sola mano."], answer: 'B', level: 100 },
+            { id: 14, text: "¿Cuál es la principal **ventaja de la laparoscopia** sobre la laparotomía en la recuperación?", options: ["A) Mayor campo de visión.", "B) Menor costo de materiales.", "C) Menor dolor postoperatorio y menor hospitalización. [R]", "D) Mayor tiempo operatorio."], answer: 'C', level: 100 },
+            { id: 15, text: "¿Qué **gas** se utiliza habitualmente para crear el neumoperitoneo en la cirugía laparoscópica?", options: ["A) Oxígeno (O2).", "B) Óxido Nitroso (N2O).", "C) Dióxido de carbono (CO2). [R]", "D) Aire ambiental."], answer: 'C', level: 100 },
+            { id: 16, text: "¿Qué **incisión abdominal** se utiliza típicamente para una laparotomía de urgencia?", options: ["A) Incisión de McBurney.", "B) Incisión de Kocher.", "C) Incisión media infra/supraumbilical. [R]", "D) Incisión de Pfannenstiel."], answer: 'C', level: 100 },
+            { id: 17, text: "¿Qué tipo de **sutura** se usaría para ligar un vaso sanguíneo mayor (ligadura permanente)?", options: ["A) Catgut cromado.", "B) Poliglecaprone (Monocryl).", "C) No absorbible (como seda). [R]", "D) Polidioxanona (PDS)."], answer: 'C', level: 100 },
+            { id: 18, text: "¿La **venodisección** es un procedimiento primario o de rescate para el acceso vascular?", options: ["A) Procedimiento primario de rutina.", "B) Procedimiento de rescate/último recurso. [R]", "C) Procedimiento para acceso arterial.", "D) Procedimiento para terapia a largo plazo."], answer: 'B', level: 100 },
+            { id: 19, text: "¿Cómo se llama el espacio creado por la insuflación de $CO_2$ durante la laparoscopia?", options: ["A) Pneumotórax.", "B) Neumoperitoneo. [R]", "C) Cavidad abdominal expandida.", "D) Espacio virtual."], answer: 'B', level: 100 },
+            { id: 20, text: "¿Qué **estructura debe evitarse** al realizar accesos venosos centrales en el cuello?", options: ["A) La clavícula.", "B) Arteria carótida. [R]", "C) Músculo esternocleidomastoideo.", "D) Vena basílica."], answer: 'B', level: 100 },
+            { id: 21, text: "¿Cuál es el **principal riesgo** al realizar una traqueotomía de emergencia?", options: ["A) Lesión del cartílago cricoides.", "B) Neumotórax.", "C) Lesión del istmo tiroideo. [R]", "D) Obstrucción bronquial."], answer: 'C', level: 100 },
+        ];
+        
+        const BONUS_QUESTIONS = QUESTIONS.filter(q => q.level === 100);
+        let usedBonusQuestions = [];
+
+
+        // =========================================================================
+        // 4. FUNCIONES DEL JUEGO
+        // =========================================================================
+
+        function initGame() {
+            gameState.isPaused = true;
+            gameState.isGameOver = false;
+            gameState.level = 1;
+            gameState.score = 0;
+            gameState.lives = 3;
+            gameState.answeredQuestions = [];
+            usedBonusQuestions = [];
+            loadLevel();
+            updateHUD();
+            document.getElementById('gameOverModal').classList.add('hidden');
+            document.getElementById('restartButtonText').textContent = "Reiniciar Nivel 1";
+            showMessage("Presiona una flecha o usa el D-Pad para empezar.", 'text-yellow-400');
+        }
+
+        function loadLevel() {
+            // Carga el primer nivel (MAP_LEVELS[0])
+            currentMap = JSON.parse(JSON.stringify(MAP_LEVELS[0])); // Copia profunda
+            
+            // Distribución aleatoria de ítems
+            distributeItems(currentMap);
+
+            // Ajustar el canvas
+            const numRows = currentMap.length;
+            const numCols = currentMap[0].length;
+            WIDTH = numCols * TILE_SIZE;
+            HEIGHT = numRows * TILE_SIZE;
+
+            canvas.width = WIDTH;
+            canvas.height = HEIGHT;
+
+            // Inicializar entidades
+            let startX, startY;
+            contaminants = [];
+            let contaminantStarts = [];
+
+            for (let y = 0; y < numRows; y++) {
+                for (let x = 0; x < numCols; x++) {
+                    if (currentMap[y][x] === 6) { // Ciru-Man Start
+                        startX = x;
+                        startY = y;
+                        currentMap[y][x] = 4; // Se convierte en espacio vacío
+                    } else if (currentMap[y][x] === 5) { // Contaminant Start
+                        contaminantStarts.push({ x: x, y: y });
+                        currentMap[y][x] = 4; // Se convierte en espacio vacío
+                    }
+                }
+            }
+
+            ciruMan = new CiruMan(startX, startY);
+            
+            // Crear los 3 contaminantes
+            if (contaminantStarts.length >= 3) {
+                // Asignar colores de fantasmas distintos para mayor claridad
+                contaminants.push(new Contaminante(contaminantStarts[0].x, contaminantStarts[0].y, COLORS.GHOST_SUTURA, "Sutura Sucia"));
+                contaminants.push(new Contaminante(contaminantStarts[1].x, contaminantStarts[1].y, COLORS.GHOST_BULTO, "Bulto Abierto"));
+                contaminants.push(new Contaminante(contaminantStarts[2].x, contaminantStarts[2].y, COLORS.GHOST_CABELLO, "Cabello al Aire"));
+            } else {
+                // Manejo de error si el mapa no tiene suficientes puntos de inicio
+                console.error("El mapa no tiene suficientes puntos de inicio para Contaminantes.");
+            }
+        }
+
+        function updateHUD() {
+            document.getElementById('scoreValue').textContent = gameState.score;
+            document.getElementById('livesValue').textContent = gameState.lives;
+            document.getElementById('levelValue').textContent = gameState.level;
+
+            if (gameState.powerUpTime > 0 || gameState.doubleScoreTime > 0 || gameState.slowContaminantTime > 0 || ciruMan.isShielded) {
+                let time = gameState.powerUpTime || gameState.doubleScoreTime || gameState.slowContaminantTime || (ciruMan.isShielded ? 10 : 0);
+                document.getElementById('timerValue').textContent = Math.ceil(time / 60);
+                document.getElementById('powerupTimer').classList.remove('hidden');
+            } else {
+                document.getElementById('powerupTimer').classList.add('hidden');
+            }
+        }
+        
+        function showMessage(text, className) {
+            const msgBox = document.getElementById('messageBox');
+            msgBox.textContent = text;
+            msgBox.className = 'text-center text-xl font-bold mb-4 h-8 ' + className;
+        }
+        
+        function togglePause() {
+            gameState.isPaused = !gameState.isPaused;
+            const button = document.getElementById('pauseButton');
+            if (gameState.isPaused) {
+                button.textContent = "REANUDAR";
+                showMessage("Juego en Pausa", 'text-yellow-400');
+            } else {
+                button.textContent = "PAUSA";
+                showMessage("¡Procedimiento reanudado!", 'text-quirurgico-verde');
+            }
+        }
+
+        function drawMap() {
+            for (let y = 0; y < currentMap.length; y++) {
+                for (let x = 0; x < currentMap[0].length; x++) {
+                    const tile = currentMap[y][x];
+                    ctx.fillStyle = COLORS.PASSAGE;
+                    ctx.fillRect(x * TILE_SIZE, y * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+
+                    if (tile === 1) { // Pared
+                        ctx.fillStyle = COLORS.WALL;
+                        ctx.fillRect(x * TILE_SIZE, y * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+                    } else if (tile === 0) { // Punto Estéril
+                        ctx.fillStyle = COLORS.DOT;
+                        ctx.beginPath();
+                        ctx.arc(x * TILE_SIZE + TILE_SIZE / 2, y * TILE_SIZE + TILE_SIZE / 2, TILE_SIZE / 8, 0, Math.PI * 2);
+                        ctx.fill();
+                    } else if (tile === 2) { // Antiséptico (Power Pellet)
+                        ctx.fillStyle = COLORS.POWER;
+                        ctx.beginPath();
+                        ctx.arc(x * TILE_SIZE + TILE_SIZE / 2, y * TILE_SIZE + TILE_SIZE / 2, TILE_SIZE / 4, 0, Math.PI * 2);
+                        ctx.fill();
+                    } else if (tile === 3) { // Manual de Técnicas (Pregunta)
+                        ctx.fillStyle = COLORS.QUESTION;
+                        ctx.fillRect(x * TILE_SIZE + TILE_SIZE / 4, y * TILE_SIZE + TILE_SIZE / 4, TILE_SIZE / 2, TILE_SIZE / 2);
+                    }
+                }
+            }
+        }
+
+        function checkWinCondition() {
+            let remainingPoints = 0;
+            for (let y = 0; y < currentMap.length; y++) {
+                for (let x = 0; x < currentMap[0].length; x++) {
+                    if (currentMap[y][x] === 0 || currentMap[y][x] === 2 || currentMap[y][x] === 3) {
+                        remainingPoints++;
+                    }
+                }
+            }
+
+            if (remainingPoints === 0) {
+                // Ganaste el nivel
+                gameState.level++;
+                showMessage(`¡Procedimiento Nivel ${gameState.level - 1} Exitoso!`, 'text-quirurgico-verde');
+                setTimeout(() => {
+                    if (gameState.level <= MAP_LEVELS.length) {
+                        // Cargar siguiente nivel (aquí solo hay uno por simplificación, pero la lógica está)
+                        initGame();
+                    } else {
+                        gameOver(true); // Ganaste todo
+                    }
+                }, 2000);
+            }
+        }
+
+        // =========================================================================
+        // 5. MANEJO DE COLISIONES
+        // =========================================================================
+
+        function checkCollisions() {
+            // Colisión Ciru-Man con Puntos/Items
+            const x = ciruMan.gridX;
+            const y = ciruMan.gridY;
+
+            // Usamos la posición gridX/Y calculada en move()
+            if (currentMap[y] && currentMap[y][x] !== 1 && currentMap[y][x] !== 4) {
+                const item = currentMap[y][x];
+
+                // Item 0: Punto Estéril
+                if (item === 0) {
+                    const scoreIncrease = gameState.doubleScoreTime > 0 ? 20 : 10;
+                    gameState.score += scoreIncrease;
+                    showMessage(scoreIncrease === 20 ? '¡+20 Puntos Estériles (DOBLE)!' : '+10 Puntos Estériles', 'text-estéril');
+                }
+                
+                // Item 2: Antiséptico (Power Pellet)
+                else if (item === 2) {
+                    // Si se come el power pellet, se obtiene el bonus de comer fantasmas
+                    applyBonification('ANTISEPTIC_POWER');
+                }
+                
+                // Item 3: Manual de Técnicas (Pregunta)
+                else if (item === 3) {
+                    // Alerta antes de la pregunta
+                    if (alertTimeout) clearTimeout(alertTimeout); // Limpiar timeout anterior si existe
+                    
+                    gameState.isPaused = true;
+                    document.getElementById('pauseButton').textContent = "REANUDAR";
+                    document.getElementById('alertModal').classList.remove('hidden');
+                    
+                    alertTimeout = setTimeout(() => {
+                        document.getElementById('alertModal').classList.add('hidden');
+                        activateQuestionModal(); // Abre la pregunta después de 5s
+                    }, 5000); 
+                }
+
+                currentMap[y][x] = 4; // Marcar como comido/recolectado
+                checkWinCondition();
+            }
+
+            // Colisión Ciru-Man con Contaminantes
+            for (let cont of contaminants) {
+                const distance = Math.sqrt(
+                    (ciruMan.pixelX - cont.pixelX) ** 2 +
+                    (ciruMan.pixelY - cont.pixelY) ** 2
+                );
+
+                if (distance < TILE_SIZE * 0.9) { // Colisión detectada
+                    if (cont.isVulnerable) { // AHORA ES VULNERABLE POR POWER UP O POR BONIFICACIÓN
+                        
+                        // ESTERILIZACIÓN + PREGUNTA DE BONUS
+                        cont.resetPosition();
+                        cont.isVulnerable = false; // Desactivar vulnerabilidad solo para este fantasma
+                        
+                        // Pausar juego y activar pregunta de bonus
+                        gameState.isPaused = true;
+                        activateBonusQuestionModal(cont.name);
+                        
+                    } else if (ciruMan.isShielded) {
+                        // ESCUDO ACTIVO (Bonificación)
+                        ciruMan.isShielded = false;
+                        cont.resetPosition();
+                        showMessage(`¡Escudo de Bioseguridad Roto!`, 'text-yellow-400');
+                    } else {
+                        // CONTAMINACIÓN (Pérdida de vida)
+                        cont.resetPosition();
+                        ciruMan.resetPosition();
+                        gameState.lives--;
+                        showMessage('¡CONTAMINACIÓN! -1 VIDA', 'text-contaminante-rojo');
+                        if (gameState.lives <= 0) {
+                            gameOver(false);
+                        }
+                    }
+                }
+            }
+        }
+
+        // =========================================================================
+        // 6. MODAL DE PREGUNTAS Y BONIFICACIONES
+        // =========================================================================
+
+        function getRandomQuestion() {
+            // Obtener preguntas por nivel para el Manual de Técnicas
+            const levelQuestions = QUESTIONS.filter(q => q.level === gameState.level && !gameState.answeredQuestions.includes(q.id));
+            
+            if (levelQuestions.length === 0) {
+                // Si no hay más preguntas únicas, reinicia la lista de respondidas del nivel actual
+                // Filtra solo las preguntas del nivel actual de la lista respondida para reciclarlas
+                gameState.answeredQuestions = gameState.answeredQuestions.filter(id => {
+                    const q = QUESTIONS.find(q => q.id === id);
+                    return q && q.level !== gameState.level; 
+                });
+
+                const recycledQuestions = QUESTIONS.filter(q => q.level === gameState.level);
+                 if (recycledQuestions.length > 0) {
+                    return recycledQuestions[Math.floor(Math.random() * recycledQuestions.length)];
+                } else {
+                    return QUESTIONS[0]; 
+                }
+            }
+            return levelQuestions[Math.floor(Math.random() * levelQuestions.length)];
+        }
+        
+        function getRandomBonusQuestion() {
+             const availableQuestions = BONUS_QUESTIONS.filter(q => !usedBonusQuestions.includes(q.id));
+             
+             if (availableQuestions.length === 0) {
+                usedBonusQuestions = []; // Reinicia la lista de bonus usados
+                // Devuelve una pregunta aleatoria de la lista de bonus completa
+                return BONUS_QUESTIONS[Math.floor(Math.random() * BONUS_QUESTIONS.length)];
+             }
+             return availableQuestions[Math.floor(Math.random() * availableQuestions.length)];
+        }
+
+
+        // Función auxiliar para deshabilitar botones
+        function disableOptionButtons(containerId) {
+            const container = document.getElementById(containerId);
+            Array.from(container.children).forEach(btn => {
+                btn.disabled = true;
+                btn.classList.remove('hover:bg-quirurgico-verde');
+                btn.classList.add('opacity-70', 'cursor-not-allowed');
+            });
+        }
+
+        // -------------------------------------------------------------------------
+        // 6.1. Manual de Técnicas (Pregunta de Ítem, da un PowerUp)
+        // -------------------------------------------------------------------------
+
+        function activateQuestionModal() {
+            gameState.isPaused = true;
+            const question = getRandomQuestion();
+            gameState.currentQuestion = question;
+            
+            document.getElementById('questionText').textContent = question.text;
+            const optionsContainer = document.getElementById('optionsContainer');
+            optionsContainer.innerHTML = ''; // Limpiar opciones anteriores
+            modalOptionButtons = []; 
+
+            question.options.forEach(optionText => {
+                const btn = document.createElement('button');
+                btn.className = 'option-button';
+                const display = optionText.replace(' [R]', '');
+                btn.textContent = display;
+                const isCorrectOption = optionText.endsWith('[R]');
+
+                btn.onclick = () => {
+                    processAnswer(isCorrectOption, btn, 'questionModal', false);
+                    clearInterval(modalInterval);
+                };
+                optionsContainer.appendChild(btn);
+                modalOptionButtons.push(btn);
+            });
+
+            document.getElementById('questionModal').classList.remove('hidden');
+            
+            // TIEMPO AUMENTADO: 30 segundos
+            let questionTimer = 30; 
+            const modalInterval = setInterval(() => {
+                questionTimer--;
+                document.querySelector('#questionModal p:last-child').textContent = `¡Responde en ${questionTimer} segundos para obtener una bonificación!`;
+                if (questionTimer <= 0) {
+                    clearInterval(modalInterval);
+                    processAnswer(false, null, 'questionModal', true); 
+                }
+            }, 1000);
+        }
+
+        function processAnswer(isCorrect, clickedButton, modalId, isTimeout = false) {
+            disableOptionButtons(modalId === 'questionModal' ? 'optionsContainer' : 'bonusOptionsContainer');
+
+            // 1. Retroalimentación Visual
+            if (clickedButton) {
+                clickedButton.classList.remove('bg-quirurgico-azul');
+                // CORRECCIÓN: Asegurar que solo se añade una clase válida
+                if (isCorrect) {
+                     clickedButton.classList.add('bg-quirurgico-verde', 'shadow-xl', 'glow');
+                } else {
+                     clickedButton.classList.add('bg-contaminante-rojo', 'shadow-xl');
+                }
+            }
+            
+            if (!isCorrect && !isTimeout) {
+                // Mostrar la correcta si falló
+                const currentQuestion = gameState.currentQuestion;
+                const correctOption = currentQuestion.options.find(opt => opt.endsWith('[R]'));
+                const containerId = modalId === 'questionModal' ? 'optionsContainer' : 'bonusOptionsContainer';
+                const correctButton = Array.from(document.getElementById(containerId).children).find(btn => btn.textContent === correctOption.replace(' [R]', ''));
+                
+                if (correctButton) {
+                    correctButton.classList.remove('bg-quirurgico-azul', 'bg-contaminante-rojo');
+                    correctButton.classList.add('bg-yellow-500', 'text-gray-900', 'shadow-xl');
+                }
+            }
+
+            // 2. Aplicar lógica de juego (con retraso para que el usuario lea la retroalimentación)
+            setTimeout(() => {
+                document.getElementById(modalId).classList.add('hidden');
+                gameState.isPaused = false;
+                document.getElementById('pauseButton').textContent = "PAUSA"; // Asegura que el botón diga PAUSA
+
+                if (modalId === 'questionModal' && isCorrect) {
+                    gameState.score += 500;
+                    showMessage("¡RESPUESTA CORRECTA! +500 pts y PowerUp (Antiséptico)!", 'text-quirurgico-verde');
+                    gameState.answeredQuestions.push(gameState.currentQuestion.id);
+                    applyBonification('ANTISEPTIC_POWER'); // Siempre da el bonus de comer fantasmas
+                } else if (modalId === 'bonusQuestionModal' && isCorrect) {
+                    gameState.score += 500;
+                    showMessage("¡PREGUNTA EXTRA CORRECTA! +500 pts!", 'text-yellow-400');
+                    usedBonusQuestions.push(gameState.currentQuestion.id);
+                } else if (modalId === 'bonusQuestionModal' && !isCorrect) {
+                    showMessage("Respuesta Extra Incorrecta. Pierdes Puntos Extra.", 'text-contaminante-rojo');
+                } else if (isTimeout) {
+                    showMessage("¡TIEMPO AGOTADO! Sin Bonificación.", 'text-contaminante-rojo');
+                } else {
+                    showMessage("Respuesta Incorrecta. ¡Técnica Fallida!", 'text-contaminante-rojo');
+                }
+                gameState.currentQuestion = null;
+            }, 1500); // Retraso de 1.5 segundos
+        }
+
+        function applyBonification(type) {
+            const DURATION = 60 * 15; // 15 segundos (60 frames/sec * 15)
+
+            switch (type) {
+                case 'ANTISEPTIC_POWER':
+                    gameState.powerUpTime = DURATION; // 15 segundos
+                    contaminants.forEach(c => c.isVulnerable = true);
+                    showMessage('¡ANTISPESIA ACTIVA! (15s) Puedes "Comer" Contaminantes!', 'text-antiseptico');
+                    break;
+                case 'SHIELD':
+                    ciruMan.isShielded = true;
+                    showMessage("BONIFICACIÓN: ¡Escudo de Bioseguridad ACTIVO!", 'text-yellow-400');
+                    break;
+            }
+        }
+        
+        // -------------------------------------------------------------------------
+        // 6.2. Pregunta de Bonificación (Al "comer" Contaminante)
+        // -------------------------------------------------------------------------
+
+        function activateBonusQuestionModal(contaminantName) {
+            gameState.isPaused = true;
+            const question = getRandomBonusQuestion();
+            globalBonusQuestion = question;
+            gameState.currentQuestion = question; // Usar el mismo estado para la lógica de respuesta
+            
+            // Establecer el texto de la pregunta de bonificación
+            document.getElementById('bonusQuestionIntro').innerHTML = `Has capturado a ${contaminantName}. ¡Responde esta pregunta para ganar **+500 puntos**!`;
+            document.getElementById('bonusQuestionText').textContent = question.text;
+            
+            const optionsContainer = document.getElementById('bonusOptionsContainer');
+            optionsContainer.innerHTML = ''; 
+
+            question.options.forEach(optionText => {
+                const btn = document.createElement('button');
+                btn.className = 'option-button';
+                const display = optionText.replace(' [R]', '');
+                btn.textContent = display;
+                const isCorrectOption = optionText.endsWith('[R]');
+
+                btn.onclick = () => {
+                    // Usamos 'bonusQuestionModal' como ID para el procesador
+                    processAnswer(isCorrectOption, btn, 'bonusQuestionModal', false);
+                };
+                optionsContainer.appendChild(btn);
+            });
+
+            document.getElementById('bonusQuestionModal').classList.remove('hidden');
+        }
+
+
+        // =========================================================================
+        // 7. BUCLE PRINCIPAL DEL JUEGO
+        // =========================================================================
+
+        function update() {
+            if (gameState.isPaused || gameState.isGameOver) {
+                requestAnimationFrame(update);
+                return;
+            }
+
+            // 1. Lógica de Detención/Movimiento Continuo (RESTAURADO)
+            
+            ciruMan.move();
+            contaminants.forEach(c => c.move());
+
+            // 2. Colisiones y Recolección
+            checkCollisions();
+
+            // 3. Gestión de Timers de Bonificación (60 FPS = 60 ticks por segundo)
+            if (gameState.powerUpTime > 0) {
+                gameState.powerUpTime--;
+                if (gameState.powerUpTime <= 0) {
+                    // Si el power up termina, los fantasmas dejan de ser vulnerables
+                    contaminants.forEach(c => c.isVulnerable = false); 
+                    showMessage('Antispesia Terminada. ¡Cuidado!', 'text-contaminante-rojo');
+                }
+            }
+            if (gameState.doubleScoreTime > 0) gameState.doubleScoreTime--;
+            if (gameState.slowContaminantTime > 0) gameState.slowContaminantTime--;
+            
+            // 4. Dibujo
+            drawMap();
+            ciruMan.draw(ctx);
+            contaminants.forEach(c => c.draw(ctx));
+
+            // 5. Actualizar HUD
+            updateHUD();
+
+            requestAnimationFrame(update);
+        }
+
+        function gameOver(isWin) {
+            gameState.isGameOver = true;
+            gameState.isPaused = true;
+            document.getElementById('finalScore').textContent = gameState.score;
+            document.getElementById('gameOverTitle').textContent = isWin ? "¡FELICIDADES, CIRUJANO!" : "JUEGO TERMINADO: INFECCIÓN TOTAL";
+            document.getElementById('restartButtonText').textContent = isWin ? "Comenzar Nivel 1" : "Reintentar";
+            document.getElementById('gameOverModal').classList.remove('hidden');
+        }
+
+        // =========================================================================
+        // 8. EVENTOS Y SETUP
+        // =========================================================================
+
+        window.onload = function() {
+            initGame();
+            requestAnimationFrame(update);
+        };
+
+        const keyMap = {
+            'ArrowUp': 'UP',
+            'ArrowDown': 'DOWN',
+            'ArrowLeft': 'LEFT',
+            'ArrowRight': 'RIGHT'
+        };
+
+        // RESTAURACIÓN DE LÓGICA DE MOVIMIENTO ANTIGUA (SOLO KEYDOWN)
+        document.addEventListener('keydown', (e) => {
+            if (gameState.isPaused && e.key !== ' ' && e.key !== 'Escape') {
+                gameState.isPaused = false;
+                showMessage('', '');
+                document.getElementById('pauseButton').textContent = "PAUSA";
+            }
+            
+            const dir = keyMap[e.key];
+            if (dir) {
+                // Ya no usamos keysPressed para la detención inmediata
+                ciruMan.nextDirection = dir; 
+                
+                // Si el juego estaba pausado, reanudar
+                if (gameState.isPaused) {
+                     gameState.isPaused = false;
+                     showMessage('', '');
+                     document.getElementById('pauseButton').textContent = "PAUSA";
+                }
+            }
+        });
+        
+        // Se elimina el listener 'keyup' para restaurar el movimiento continuo.
+        // document.addEventListener('keyup', ...);
+
+
+        // Control táctil (D-Pad)
+        document.querySelectorAll('.dpad-btn').forEach(button => {
+            button.addEventListener('pointerdown', (e) => {
+                e.preventDefault(); // Evita scroll o zoom
+                const dir = button.getAttribute('data-dir');
+                if (gameState.isPaused) {
+                    gameState.isPaused = false;
+                    showMessage('', '');
+                    document.getElementById('pauseButton').textContent = "PAUSA";
+                }
+                // Usamos nextDirection para permitir el cambio de dirección en la siguiente intersección
+                ciruMan.nextDirection = dir;
+                
+                // Para el control táctil, forzamos la dirección actual (como se hacía antes)
+                ciruMan.direction = dir; 
+            });
+        });
+
+        // Función de reset para CiruMan
+        CiruMan.prototype.resetPosition = function() {
+             // Encuentra la posición inicial (hardcoded, pues el mapa es estático)
+             this.gridX = 1;
+             this.gridY = 1;
+             this.pixelX = this.gridX * TILE_SIZE + TILE_SIZE / 2;
+             this.pixelY = this.gridY * TILE_SIZE + TILE_SIZE / 2;
+             this.direction = 'STOP';
+             this.nextDirection = 'STOP';
+             this.isShielded = false;
+        };
+        
+        // Función de reseteo simple para contaminantes (solo para el juego de 1 nivel)
+        // Ya está implementada en Contaminante.resetPosition()
+
+    </script>
+</body>
+</html>
